@@ -1,0 +1,75 @@
+# production documentation and website, with the release hashes and the vulnerability report
+docs_release:
+  tags:
+    - linux
+  stage: docs
+  services:
+    - docker:29-dind
+  image: $CI_REGISTRY_IMAGE/builder-linux:latest
+  needs: [upload_cloudfront, upload_dockerhub, create_vulnerability_report]
+  dependencies: [upload_cloudfront, create_vulnerability_report]
+  variables:
+    DOCKER_DRIVER: overlay2
+    DOCKER_TLS_VERIFY: 1
+    DOCKER_TLS_CERTDIR: '/certs'
+    DOCKER_CERT_PATH: '/certs/client'
+    DOCKER_HOST: tcp://docker:2376
+    # r-src/ package versions for the R package list in the docs
+    GIT_SUBMODULE_STRATEGY: normal
+  before_script:
+    - echo "$CI_REGISTRY_PASSWORD" | docker login $CI_REGISTRY -u $CI_REGISTRY_USER --password-stdin
+    - git config --global user.email "puma@noreply.gams.com"
+    - git config --global user.name "Gitlab Runner (puma)"
+    - mkdir -p ~/.ssh
+    - chmod 700 ~/.ssh
+    - printf '#!/bin/sh\necho "$SSH_PRIVATE_KEY_GAMSCOM_PASSPHRASE"' > ~/.ssh/.print_ssh_password
+    - chmod 700 ~/.ssh/.print_ssh_password
+    - chmod +x ~/.ssh/.print_ssh_password
+    - echo "$SSH_KNOWN_HOSTS" >> ~/.ssh/known_hosts
+    - chmod 644 ~/.ssh/known_hosts
+    - eval $(ssh-agent -s)
+    - echo "$SSH_PRIVATE_KEY_GAMSCOM" | tr -d '\r' | DISPLAY=":0.0" SSH_ASKPASS=~/.ssh/.print_ssh_password setsid ssh-add - > /dev/null
+  script:
+    - docker pull ${CI_REGISTRY_IMAGE}/miro-auth:latest && docker tag ${CI_REGISTRY_IMAGE}/miro-auth:latest miro-auth || exit 1
+    - ./ci/docs/push_docs.sh
+    - ./ci/docs/update_website.sh
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "master"'
+      when: on_success
+
+# Sphinx source preview on staging.gams.com
+docs_staging:
+  tags:
+    - linux
+  stage: docs
+  image: $CI_REGISTRY_IMAGE/builder-linux:latest
+  # the builder image contains the Sphinx requirements
+  needs:
+    - job: builder_image_linux
+      optional: true
+  variables:
+    # r-src/ package versions for the R package list in the docs
+    GIT_SUBMODULE_STRATEGY: normal
+  before_script:
+    - mkdir -p ~/.ssh
+    - chmod 700 ~/.ssh
+    - printf '#!/bin/sh\necho "$SSH_PRIVATE_KEY_GAMSCOM_STAGING_PASSPHRASE"' > ~/.ssh/.print_ssh_password
+    - chmod 700 ~/.ssh/.print_ssh_password
+    - chmod +x ~/.ssh/.print_ssh_password
+    - echo "$SSH_KNOWN_HOSTS" >> ~/.ssh/known_hosts
+    - chmod 644 ~/.ssh/known_hosts
+    - eval $(ssh-agent -s)
+    - echo "$SSH_PRIVATE_KEY_GAMSCOM_STAGING" | tr -d '\r' | DISPLAY=":0.0" SSH_ASKPASS=~/.ssh/.print_ssh_password setsid ssh-add - > /dev/null
+  script:
+    # Staging is a Sphinx source preview; production-only release post-processing is omitted.
+    - rm -rf doc/_build/html
+    - '"$SPHINX_PYTHON" -m sphinx -b html -n -W --keep-going doc/source doc/_build/html'
+    - rsync -Orlptvz --no-perms doc/_build/html/ staging@gams.com:/var/www/html/staging.gams.com/public_html/miro/
+  rules:
+    - if: $CI_MERGE_REQUEST_ID
+      when: always
+    - if: '$CI_COMMIT_BRANCH == "master"'
+      when: always
+    - if: '$CI_COMMIT_BRANCH == "develop"'
+      when: always
+    - when: manual

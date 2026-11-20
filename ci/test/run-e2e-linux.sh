@@ -1,7 +1,7 @@
 #!/bin/bash
 # Run the Playwright e2e tests on X11 (Xvfb) or Wayland (headless mutter, GNOME's compositor).
 # Tests run as an unprivileged user so that Chromium keeps its sandbox enabled.
-# Usage: ci/run-e2e-linux.sh x11|wayland [playwright test args]
+# Usage: ci/test/run-e2e-linux.sh x11|wayland [playwright test args]
 set -euo pipefail
 
 id e2e >/dev/null 2>&1 || useradd --create-home e2e

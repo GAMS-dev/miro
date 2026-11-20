@@ -1,0 +1,141 @@
+# R with precompiled packages, built on the manylinux_2_28 baseline (glibc >= 2.28)
+bundle_r_linux:
+  tags:
+    - linux
+  stage: package
+  image: almalinux:8
+  # r/library_src and r-bundle.key
+  needs: [build_linux]
+  variables:
+    OUT: build/linux
+  script:
+    - bash ci/package/linux-bundled-r/cached-build.sh
+  cache:
+    key: r-bundle-linux
+    paths:
+      - .r-bundle-cache/
+  artifacts:
+    paths:
+      - build/linux/miro-r-linux-*.tar.gz
+    expire_in: 1 day
+  rules:
+    - !reference [.skip-tags-and-non-master-mrs, rules]
+    - !reference [.skip-linux, rules]
+    - when: on_success
+
+package_linux:
+  tags:
+    - linux
+  stage: package
+  image: $CI_REGISTRY_IMAGE/builder-linux:latest
+  needs: [build_linux, bundle_r_linux]
+  before_script:
+    - yarn install --frozen-lockfile
+  script:
+    # ship R with precompiled packages instead of the package sources
+    - rm -rf build/linux/linux-unpacked/r
+    - tar -xzf build/linux/miro-r-linux-x86_64.tar.gz -C build/linux/linux-unpacked
+    - node ci/build/set-dev-version.js
+    # one target at a time: deb and rpm write resources/package-type, which makes electron-updater treat an AppImage
+    # as deb/rpm, and each run rewrites latest-linux.yml, which must only list the AppImage
+    - yarn electron-builder --prepackaged build/linux/linux-unpacked --linux deb --publish never
+    - yarn electron-builder --prepackaged build/linux/linux-unpacked --linux rpm --publish never
+    - rm -f build/linux/linux-unpacked/resources/package-type
+    - yarn electron-builder --prepackaged build/linux/linux-unpacked --linux AppImage --publish never
+  artifacts:
+    paths:
+      - dist/*.AppImage
+      - dist/*.deb
+      - dist/*.rpm
+      - dist/latest-linux.yml
+      - dist/dev-linux.yml
+    expire_in: 1 day
+  cache:
+    - key:
+        files:
+          - yarn.lock
+      paths:
+        - node_modules/
+      policy: pull
+  rules:
+    - !reference [.skip-tags-and-non-master-mrs, rules]
+    - !reference [.skip-linux, rules]
+    - when: on_success
+
+# installers with fixed names, linked in merge requests (expose_as does not support wildcards)
+
+installer_linux:
+  tags:
+    - linux
+  stage: package
+  needs: [package_linux]
+  script:
+    - mv dist/*.AppImage miro_linux_x86.AppImage
+    - mv dist/*.deb miro_linux_x86.deb
+    - mv dist/*.rpm miro_linux_x86.rpm
+  artifacts:
+    paths:
+      - miro_linux_x86.AppImage
+      - miro_linux_x86.deb
+      - miro_linux_x86.rpm
+    expose_as: 'Linux -x86_64-'
+    expire_in: 1 week
+  rules:
+    - !reference [.skip-tags-and-non-master-mrs, rules]
+    - !reference [.skip-linux, rules]
+    - when: on_success
+
+installer_windows:
+  tags:
+    - windows
+  stage: package
+  image: $CI_REGISTRY_IMAGE/builder-windows:latest
+  needs: [build_windows]
+  script:
+    - |
+      $src = Get-ChildItem -Path 'dist' -Filter '*.exe' -File | Select-Object -First 1
+      Move-Item -LiteralPath $src.FullName -Destination 'miro_windows_x86.exe' -Force
+  artifacts:
+    paths:
+      - miro_windows_x86.exe
+    expire_in: 1 week
+    expose_as: 'Windows -x86_64- Installer'
+  rules:
+    - !reference [.skip-tags-and-non-master-mrs, rules]
+    - !reference [.skip-windows, rules]
+    - when: on_success
+
+installer_macos:
+  tags:
+    - macos
+  stage: package
+  needs: [build_macos]
+  script:
+    - mv dist/*.dmg miro_macos_x86.dmg
+  artifacts:
+    paths:
+      - miro_macos_x86.dmg
+    expose_as: 'macOS -x86_64- DMG'
+    expire_in: 1 week
+  rules:
+    - !reference [.skip-tags-and-non-master-mrs, rules]
+    - !reference [.skip-macos, rules]
+    - when: on_success
+
+installer_macos_arm:
+  tags:
+    - macos-arm64
+    - stan
+  stage: package
+  needs: [build_macos_arm]
+  script:
+    - mv dist/arm/*.dmg miro_macos_arm.dmg
+  artifacts:
+    paths:
+      - miro_macos_arm.dmg
+    expose_as: 'macOS -arm64- DMG'
+    expire_in: 1 week
+  rules:
+    - !reference [.skip-tags-and-non-master-mrs, rules]
+    - !reference [.skip-macos-arm, rules]
+    - when: on_success

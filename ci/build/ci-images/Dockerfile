@@ -15,7 +15,7 @@ RUN apt-get update && apt-get install -y \
 RUN R -e "install.packages(c('testthat', 'shinytest2', 'xml2', 'precommit', 'docopt', 'styler'));"
 
 COPY r/library_src /home/miro/r/library_src
-COPY ci/install_pkg.R /home/miro/r/install_pkg.R
+COPY ci/build/ci-images/install_pkg.R /home/miro/r/install_pkg.R
 RUN Rscript /home/miro/r/install_pkg.R
 
 
@@ -64,6 +64,6 @@ RUN wget https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.d
     apt install -y ./google-chrome-stable_current_amd64.deb && \
     rm ./google-chrome-stable_current_amd64.deb
 
-COPY ci/run.sh /etc/profile.d/ci.sh
+COPY ci/build/ci-images/run.sh /etc/profile.d/ci.sh
 
 ENV GAMS_SYS_DIR=/opt/gams

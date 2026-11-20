@@ -170,12 +170,12 @@ def main():
     reports_dfs = []
     reports_dfs.append(
         create_vuln_df_js_dep(
-            JS_DEP_REPORT_LOCATION, "ci/vuln_whitelists/npm_audit_whitelist.json"
+            JS_DEP_REPORT_LOCATION, "ci/security/vuln_whitelists/npm_audit_whitelist.json"
         )
     )
     reports_dfs.append(
         create_vuln_df_r_audit(
-            R_AUDIT_REPORT_LOCATION, "ci/vuln_whitelists/r_audit_whitelist.json"
+            R_AUDIT_REPORT_LOCATION, "ci/security/vuln_whitelists/r_audit_whitelist.json"
         )
     )
 
@@ -187,13 +187,13 @@ def main():
         reports_dfs.append(
             create_vuln_df_container_scan(
                 container_scan_report,
-                "ci/vuln_whitelists/container_scan_whitelist.json",
+                "ci/security/vuln_whitelists/container_scan_whitelist.json",
             )
         )
 
     reports_dfs.append(
         create_vuln_df_pip_audit(
-            PIP_AUDIT_REPORT_LOCATION, "ci/vuln_whitelists/pip_audit_whitelist.json"
+            PIP_AUDIT_REPORT_LOCATION, "ci/security/vuln_whitelists/pip_audit_whitelist.json"
         )
     )
 

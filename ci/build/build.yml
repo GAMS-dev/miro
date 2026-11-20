@@ -1,0 +1,235 @@
+.yarn-caches:
+  cache:
+    - key: build-cache
+      paths:
+        - build/lib_devel/
+    - key:
+        files:
+          - yarn.lock
+      paths:
+        - node_modules/
+    - key:
+        files:
+          - src/package-lock.json
+      paths:
+        - src/node_modules/
+
+# MIRO Desktop without R; R is bundled and the packages are built in the package stage
+build_linux:
+  tags:
+    - linux
+  stage: build
+  image: $CI_REGISTRY_IMAGE/builder-linux:latest
+  needs:
+    - preflight
+    - job: builder_image_linux
+      optional: true
+  variables:
+    GIT_SUBMODULE_STRATEGY: normal
+    NODE_OPTIONS: --openssl-legacy-provider
+  before_script:
+    - yarn install --frozen-lockfile
+  script:
+    - node ci/build/set-dev-version.js
+    - yarn dist --linux dir -c.directories.output=build/linux
+    # identifies the inputs of the R bundle, see ci/package/linux-bundled-r/cached-build.sh
+    - >
+      git -c safe.directory="$CI_PROJECT_DIR" rev-parse HEAD:r-src HEAD:src/miro-pkg-lock.csv HEAD:build-config.json
+      HEAD:ci/package/linux-bundled-r HEAD:scripts/install_source.R HEAD:scripts/globals.R HEAD:build/scripts/install-packages.R
+      | sha256sum | cut -c1-16 > build/linux/r-bundle.key
+  artifacts:
+    paths:
+      - r/
+      - build/lib_devel
+      - build/linux/linux-unpacked
+      - build/linux/r-bundle.key
+    expire_in: 1 day
+  cache: !reference [.yarn-caches, cache]
+  rules:
+    - !reference [.skip-tags-and-non-master-mrs, rules]
+    - !reference [.skip-linux, rules]
+    - when: on_success
+
+# MIRO Server images (pushed to the registry as latest on master, unstable on develop and rc, feature
+# otherwise) and the CI images, which are based on the UI image
+build_server_images:
+  tags:
+    - linux
+  stage: build
+  image: $CI_REGISTRY_IMAGE/builder-linux:latest
+  services:
+    - docker:29-dind
+  needs:
+    - preflight
+    - job: builder_image_linux
+      optional: true
+  variables:
+    DOCKER_DRIVER: overlay2
+    DOCKER_TLS_VERIFY: 1
+    DOCKER_TLS_CERTDIR: '/certs'
+    DOCKER_CERT_PATH: '/certs/client'
+    DOCKER_HOST: tcp://docker:2376
+    # recursive: server/containerproxy contains the nested spring-boot-undertow submodule
+    GIT_SUBMODULE_STRATEGY: recursive
+    NODE_OPTIONS: --openssl-legacy-provider
+    BUILDX_NO_DEFAULT_ATTESTATIONS: "1"
+  before_script:
+    - yarn install --frozen-lockfile
+    - echo "$CI_REGISTRY_PASSWORD" | docker login $CI_REGISTRY -u $CI_REGISTRY_USER --password-stdin
+  script:
+    # the UI image contains the JavaScript built from this commit
+    - npm run build-full --prefix src
+    - |
+      if [[ "$CI_COMMIT_BRANCH" == "master" ]]; then
+        IMAGE_TAG=latest
+      elif [[ "$CI_COMMIT_BRANCH" == "develop" ]] || [[ "$CI_COMMIT_BRANCH" == "rc" ]] || [[ "$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME" == "rc" ]]; then
+        IMAGE_TAG=unstable
+      elif [[ "$INPUT_BUILD_SERVER_IMAGES" == "true" ]]; then
+        IMAGE_TAG=feature
+      fi
+    - |
+      pushd server
+      if [[ -n "$IMAGE_TAG" ]]; then
+        python3 miro_server.py build
+        python3 miro_server.py push --unstable --custom-tag "$IMAGE_TAG" --registry "${CI_REGISTRY_IMAGE}"
+      else
+        python3 miro_server.py build --module ui
+      fi
+      popd
+    - |
+      if [[ "$INPUT_BUILD_CI" == "true" ]]; then
+        yarn docker-build-ci
+        docker tag gamsmiro-ci $CI_REGISTRY_IMAGE/gamsmiro-ci:latest
+        docker push $CI_REGISTRY_IMAGE/gamsmiro-ci:latest
+        docker tag gamsmiro-server-ci $CI_REGISTRY_IMAGE/gamsmiro-server-ci:latest
+        docker push $CI_REGISTRY_IMAGE/gamsmiro-server-ci:latest
+      fi
+  cache: !reference [.yarn-caches, cache]
+  rules:
+    - !reference [.skip-tags-and-non-master-mrs, rules]
+    - if: '$CI_COMMIT_BRANCH =~ /^(master|develop|rc)$/ || $CI_MERGE_REQUEST_SOURCE_BRANCH_NAME == "rc"'
+    - if: '$INPUT_BUILD_SERVER_IMAGES == "true" || $INPUT_BUILD_CI == "true"'
+
+build_windows:
+  tags:
+    - windows
+  stage: build
+  image: $CI_REGISTRY_IMAGE/builder-windows:latest
+  needs:
+    - preflight
+    - job: builder_image_windows
+      optional: true
+  variables:
+    GIT_SUBMODULE_STRATEGY: normal
+  before_script:
+    - yarn install --frozen-lockfile
+  script:
+    - node ci/build/set-dev-version.js
+    - yarn dist
+  artifacts:
+    paths:
+      - r/
+      - build/lib_devel
+      - dist/*.exe
+      - dist/*.exe.blockmap
+      - dist/latest.yml
+      - dist/dev.yml
+    expire_in: 1 day
+  cache:
+    - key:
+        files:
+          - src/miro-pkg-lock.csv
+      paths:
+        - r
+    - key: build-cache
+      paths:
+        - build/lib_devel/
+    - key:
+        files:
+          - yarn.lock
+      paths:
+        - node_modules/
+    - key:
+        files:
+          - src/package-lock.json
+      paths:
+        - src/node_modules/
+  rules:
+    - !reference [.skip-tags-and-non-master-mrs, rules]
+    - !reference [.skip-windows, rules]
+    - when: on_success
+
+.build_macos:
+  stage: build
+  needs: [preflight]
+  variables:
+    GIT_SUBMODULE_STRATEGY: normal
+    SKIP_NOTARIZATION: $INPUT_SKIP_NOTARIZATION
+  before_script:
+    - yarn install --frozen-lockfile
+  cache:
+    - key:
+        files:
+          - src/miro-pkg-lock.csv
+      paths:
+        - r
+      policy: push
+    - key: build-cache
+      paths:
+        - build/lib_devel/
+    - key:
+        files:
+          - yarn.lock
+      paths:
+        - node_modules/
+    - key:
+        files:
+          - src/package-lock.json
+      paths:
+        - src/node_modules/
+
+build_macos:
+  extends: .build_macos
+  tags:
+    - macos
+  script:
+    - export PATH="/usr/bin:${PATH}"
+    - node ci/build/set-dev-version.js
+    - yarn dist
+  artifacts:
+    paths:
+      - r/
+      - build/lib_devel
+      - dist/*.dmg
+      - dist/*.zip
+      - dist/*.zip.blockmap
+      - dist/*-mac.yml
+    expire_in: 1 day
+  rules:
+    - !reference [.skip-tags-and-non-master-mrs, rules]
+    - !reference [.skip-macos, rules]
+    - when: on_success
+
+build_macos_arm:
+  extends: .build_macos
+  tags:
+    - macos-arm64
+    - stan
+  script:
+    - export PATH="/usr/bin:${PATH}"
+    - node ci/build/set-dev-version.js
+    - yarn dist
+    - mkdir dist/arm && mv dist/*.dmg dist/*.zip dist/*.zip.blockmap dist/*-mac.yml dist/arm
+  artifacts:
+    paths:
+      - r/
+      - build/lib_devel
+      - dist/arm/*.dmg
+      - dist/arm/*.zip
+      - dist/arm/*.zip.blockmap
+      - dist/arm/*-mac.yml
+    expire_in: 1 day
+  rules:
+    - !reference [.skip-tags-and-non-master-mrs, rules]
+    - !reference [.skip-macos-arm, rules]
+    - when: on_success

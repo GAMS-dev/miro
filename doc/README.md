@@ -102,8 +102,8 @@ Both staging and production jobs use `builder-linux:latest` without installing p
 Changes to the Dockerfile or requirements trigger a builder image rebuild in
 push and merge request pipelines. The staging job waits for that build when it
 is included in the pipeline; otherwise it uses the existing builder image. When building the image
-manually, first copy `doc/requirements.txt` to `ci/linux/requirements-docs.txt`,
-then use `ci/linux` as the Docker build context.
+manually, first copy `doc/requirements.txt` to `ci/builder-images/linux/requirements-docs.txt`,
+then use `ci/builder-images/linux` as the Docker build context.
 
 Before the production build, `scripts/update_docs_release.py` freezes the date
 of the latest release and the download version label in `source/release.rst` and
