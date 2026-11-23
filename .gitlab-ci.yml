@@ -124,6 +124,11 @@ default:
     - if: '$CI_COMMIT_BRANCH == "master" && $INPUT_RUN_TESTS_MASTER == "false"'
       when: never
 
+.allow-failure-on-force-release:
+  rules:
+    - if: '$INPUT_FORCE_RELEASE == "true"'
+      allow_failure: true
+
 include:
   - template: Security/Container-Scanning.gitlab-ci.yml
   - local: ci/preflight/preflight.yml

@@ -293,6 +293,7 @@ test_server:
   rules:
     - !reference [.skip-tags-and-non-master-mrs, rules]
     - !reference [.skip-tests, rules]
+    - !reference [.allow-failure-on-force-release, rules]
     - when: on_success
 
 test_server_k8s:
@@ -337,6 +338,7 @@ test_server_k8s:
   rules:
     - !reference [.skip-tags-and-non-master-mrs, rules]
     - !reference [.skip-tests, rules]
+    - !reference [.allow-failure-on-force-release, rules]
     - when: on_success
 
 test_server_api:

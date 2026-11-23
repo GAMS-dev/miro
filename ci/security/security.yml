@@ -85,6 +85,10 @@ container_scanning:
       - gl-container-scanning-report-ui.json
   rules:
     - !reference [.skip-tags-and-non-master-mrs, rules]
+    - !reference [.allow-failure-on-force-release, rules]
+    # the template allows failure
+    - if: '$CI_COMMIT_BRANCH == "master"'
+      allow_failure: false
     - when: on_success
 
 container_scanning_admin:
@@ -157,6 +161,8 @@ create_vulnerability_report:
     - container_scanning_auth
     - container_scanning_proxy
     - container_scanning_sproxy
+    - job: container_scanning_db
+      artifacts: false
   script:
     - python3 ci/security/create_vuln_report.py
   artifacts:

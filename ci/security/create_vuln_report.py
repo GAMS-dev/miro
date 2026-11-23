@@ -200,7 +200,8 @@ def main():
     report_df = pd.concat(reports_dfs)
     if len(report_df[report_df["passed"] == False].index) > 0:
         print(report_df[report_df["passed"] == False])
-        sys.exit(1)
+        if os.environ.get("INPUT_FORCE_RELEASE") != "true":
+            sys.exit(1)
 
     report_df = report_df.rename(
         columns={
@@ -226,6 +227,7 @@ def main():
             '<th style="white-space:nowrap;">Confirmed <a href="#" data-toggle="tooltip" data-placement="bottom" title="Number of vulnerabilities after manual review of vulnerabilities detected by the scanner"><i class="fas fa-info-circle"></i></a></th>',
         )
         .replace("True", '<i class="fas fa-check-circle"></i>')
+        .replace("False", '<i class="fas fa-times-circle"></i>')
     )
     html_to_write = f"""<p>Vulnerability scan report for GAMS MIRO {MIRO_VERSION}</p>
     <div class="table-responsive">

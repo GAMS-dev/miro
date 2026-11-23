@@ -100,6 +100,9 @@ upload_cloudfront:
       optional: true
     - job: test_r_bundle_linux
       optional: true
+    - job: test_server_k8s
+      optional: true
+    - create_vulnerability_report
   dependencies: [build_windows, build_macos, build_macos_arm, package_linux]
   script:
     - *assume_role_s3
@@ -135,8 +138,18 @@ upload_dockerhub:
     - job: build_server_images
       artifacts: false
     - job: test_server_k8s
-      artifacts: false
       optional: true
+    - job: test_windows
+      optional: true
+    - job: test_macos
+      optional: true
+    - job: test_macos_arm
+      optional: true
+    - job: test_e2e_linux
+      optional: true
+    - job: test_r_bundle_linux
+      optional: true
+    - create_vulnerability_report
   dependencies: []
   variables:
     DOCKER_DRIVER: overlay2
