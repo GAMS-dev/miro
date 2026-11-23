@@ -39,8 +39,8 @@ RUN echo "deb http://cloud.r-project.org/bin/linux/debian trixie-cran46/" >> /et
 #    && echo "deb [trusted=yes] https://eddelbuettel.github.io/ppaR400 ./" > /etc/apt/sources.list.d/edd-r4.list
 
 ## Now install R and littler, and create a link for littler in /usr/local/bin
-RUN gpg --keyserver keyserver.ubuntu.com --recv-key '95C0FAF38DB3CCAD0C080A7BDC78B2DDEABC47B7' \
-        && gpg --armor --export '95C0FAF38DB3CCAD0C080A7BDC78B2DDEABC47B7' | tee /etc/apt/trusted.gpg.d/cran_debian_key.asc \
+RUN gpg --keyserver keyserver.ubuntu.com --recv-key 'BA4EE5DE858FFFA7CFD8563908FC7B745769E9E4' \
+        && gpg --armor --export 'BA4EE5DE858FFFA7CFD8563908FC7B745769E9E4' | tee /etc/apt/trusted.gpg.d/cran_debian_key.asc \
         && apt-get update \
         && apt-get install -y --no-install-recommends \
         libopenblas0-pthread \
