@@ -4,6 +4,13 @@ app <- AppDriver$new("../../",
   timeout = as.integer(Sys.getenv("MIRO_TEST_TIMEOUT", "4000"))
 )
 
+expectHcJobInfo <- function(...) {
+  expect_error(app$wait_for_js(paste0(
+    "$('#newHcJobInfo').is(':visible')",
+    paste0("&&$('#newHcJobInfo').text().includes('", c(...), "')", collapse = "")
+  ), timeout = 10000L), NA)
+}
+
 context("UI tests - Hypercube module - solve/discard/import")
 
 # load base scenario
@@ -110,26 +117,21 @@ app$wait_for_js("($('#shiny-modal').data('bs.modal')||{}).isShown!==true", timeo
 # Submit HC, check that defaults are correct and that hash exists
 app$click(selector = ".btSolve .dropdown-toggle")
 app$click(selector = ".change-dd-button[data-action-id='btSubmitHcJob']")
-Sys.sleep(3L)
-expect_match(app$get_values()$output[["newHcJobInfo"]], "1 scenarios have already been solved", fixed = TRUE)
-expect_true(app$get_js("$('#btSubmitHcJobConfirmUnsolved').is(':visible') === true", timeout = 10000L))
+expectHcJobInfo("1 scenarios have already been solved")
+expect_error(app$wait_for_js("$('#btSubmitHcJobConfirmUnsolved').is(':visible')", timeout = 10000L), NA)
 expect_true(app$get_js("$('#btSubmitHcJobConfirmUnsolved').is(':enabled')===false", timeout = 10000L))
 
 app$set_inputs(hcWidget_3 = c(2, 7))
 app$set_inputs(hcWidget_3_step = c(2))
 app$set_inputs(hcWidget_12 = c("0", "1"))
-Sys.sleep(2L)
-expect_match(app$get_values()$output[["newHcJobInfo"]], "selected 6 scenarios", fixed = TRUE)
-expect_match(app$get_values()$output[["newHcJobInfo"]], "1 scenarios have already been solved", fixed = TRUE)
+expectHcJobInfo("selected 6 scenarios", "1 scenarios have already been solved")
 app$set_inputs(hcWidget_7_combinations = TRUE)
 expect_error(app$wait_for_js("$('#newHcJobInfo').text().includes('selected 126 scenarios');", timeout = 5000L), NA)
 expect_true(app$get_js("$('#hcWidget_7_step').is(':visible');"), TRUE)
 app$set_inputs(hcWidget_7_step = 9)
-Sys.sleep(1)
-expect_match(app$get_values()$output[["newHcJobInfo"]], "selected 18 scenarios", fixed = TRUE)
+expectHcJobInfo("selected 18 scenarios")
 app$set_inputs(hcWidget_7_combinations = FALSE)
-Sys.sleep(1)
-expect_match(app$get_values()$output[["newHcJobInfo"]], "selected 6 scenarios", fixed = TRUE)
+expectHcJobInfo("selected 6 scenarios")
 Sys.sleep(2L)
 expect_true(app$get_js("$('#btSubmitHcJobConfirmUnsolved').is(':enabled')===true", timeout = 10000L))
 addSelectizeOption(app, "#newHcubeTags", "bla")
@@ -203,9 +205,7 @@ expect_true(app$get_js("$('#btSubmitHcJobConfirmUnsolved').is(':enabled')===fals
 app$set_inputs(hcWidget_3 = c(2, 7))
 app$set_inputs(hcWidget_3_step = c(2))
 app$set_inputs(hcWidget_12 = c("0", "1"))
-Sys.sleep(2L)
-expect_match(app$get_values()$output[["newHcJobInfo"]], "selected 6 scenarios", fixed = TRUE)
-expect_match(app$get_values()$output[["newHcJobInfo"]], "6 scenarios have already been solved", fixed = TRUE)
+expectHcJobInfo("selected 6 scenarios", "6 scenarios have already been solved")
 expect_true(app$get_js("$('#btSubmitHcJobConfirmUnsolved').is(':enabled')===false", timeout = 10000L))
 addSelectizeOption(app, "#newHcubeTags", "<>")
 addSelectizeOption(app, "#newHcubeTags", "&&")
@@ -279,9 +279,7 @@ Sys.sleep(1L)
 app$set_inputs(hcWidget_3 = c(4, 8))
 app$set_inputs(hcWidget_3_step = c(4))
 app$set_inputs(hcWidget_12 = c("0"))
-Sys.sleep(2L)
-expect_match(app$get_values()$output[["newHcJobInfo"]], "selected 2 scenarios", fixed = TRUE)
-expect_match(app$get_values()$output[["newHcJobInfo"]], "1 scenarios have already been solved", fixed = TRUE)
+expectHcJobInfo("selected 2 scenarios", "1 scenarios have already been solved")
 expect_true(app$get_js("$('#btSubmitHcJobConfirmUnsolved').is(':enabled')===true", timeout = 10000L))
 addSelectizeOption(app, "#newHcubeTags", "woff")
 selectSelectizeOption(app, "#newHcubeTags", "woff")

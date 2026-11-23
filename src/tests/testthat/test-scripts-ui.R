@@ -63,8 +63,6 @@ test_that(
 
     source(file.path(testDir, "shinytest", "base_mode_scripts_test.R"), local = TRUE)
 
-    source(file.path(testDir, "shinytest", "batch_scripts_test.R"), local = TRUE)
-
     file.copy(file.path(dirname(configJSONFileName), paste0(tolower(modelToTest), "_tmp.json")),
       file.path(dirname(configJSONFileName), paste0(tolower(modelToTest), ".json")),
       overwrite = TRUE

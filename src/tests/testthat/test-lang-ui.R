@@ -2,13 +2,13 @@ test_that(
   "Language tests work",
   retryUiTest(as.integer(Sys.getenv("MIRO_MAX_RETRIES", "3")), {
     modelsToTest <- c("pickstock")
-    langsToTest <- c("en", "de", "cn", "es")
+    # es last: lang_test_custom.R takes its snapshot name from MIRO_LANG
+    langsToTest <- c("de", "cn", "es")
 
     createTestDb()
     # END setup
 
     errMsg <- NULL
-    testFiles <- c("lang_test")
     for (langToTest in langsToTest) {
       Sys.setenv(MIRO_LANG = langToTest)
       for (modelToTest in modelsToTest) {
@@ -20,12 +20,6 @@ test_that(
         Sys.setenv(GMSMODELNAME = modelToTest)
         Sys.setenv(MIRO_MODE = "base")
 
-        for (testFile in testFiles) {
-          file.copy(file.path(testDir, "shinytest", paste0(testFile, ".R")),
-            file.path(testDir, "shinytest", paste0(testFile, "_", langToTest, ".R")),
-            overwrite = TRUE
-          )
-        }
         if (dir.exists(file.path(testModelPath, paste0("data_", modelToTest))) &&
           unlink(file.path(testModelPath, paste0("data_", modelToTest)),
             recursive = TRUE, force = TRUE

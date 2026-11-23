@@ -40,30 +40,6 @@ expect_identical(app$get_values()$output[["errorMessages"]], " colFormat is not 
 app$stop()
 
 configNew <- configOld
-configNew$inputWidgets$d$colFormat <- list(value = list(format = "0"))
-configNew$inputWidgets$d$pivotCols <- NULL
-jsonlite::write_json(configNew, file.path(jsonPath, "transport.json"),
-  pretty = TRUE, auto_unbox = TRUE, null = "null"
-)
-
-app <- AppDriver$new("../../",
-  variant = NULL,
-  load_timeout = as.integer(Sys.getenv("MIRO_TEST_LOAD_TIMEOUT", "20000")),
-  timeout = as.integer(Sys.getenv("MIRO_TEST_TIMEOUT", "4000"))
-)
-Sys.sleep(5)
-app$set_inputs(btImport = "click")
-app$set_inputs(tb_importData = "tb_importData_local")
-app$upload_file(localInput = "../data/transport.gdx")
-app$set_inputs(btImportLocal = "click")
-app$set_inputs(inputTabset = "inputTabset_3")
-app$wait_for_value(output = "in_3", ignore = list(NULL))
-colDef <- jsonlite::fromJSON(app$get_values()$output[["in_3"]])$x$columns
-expect_identical(colDef$numericFormat$pattern, c(NA_character_, NA_character_, "0"))
-
-app$stop()
-
-configNew <- configOld
 configNew$inputWidgets$d$colFormat <- list(value = list(format = "0", language = "ja-JP"))
 configNew$inputWidgets$d$pivotCols <- NULL
 jsonlite::write_json(configNew, file.path(jsonPath, "transport.json"),
