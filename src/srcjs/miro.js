@@ -1,4 +1,4 @@
-/* global $:false Shiny: false Selectize:false */
+/* global $:false Shiny: false */
 
 import 'core-js/stable';
 import AutoNumeric from 'autonumeric';
@@ -43,6 +43,46 @@ export {
 const loadingScreen = new LoadingScreen();
 const miroLogParser = new MiroLogParser();
 const baselineCompareErrorManager = new BaselineCompareErrorManager();
+
+function patchSelectize(Selectize) {
+  // code snippet taken from SwishWez: https://stackoverflow.com/questions/21582558/disable-remove-on-backspace-or-remove-ibeam-entirely
+  Selectize.define('no_delete', function () {
+    const self = this;
+    this.deleteSelection = (function () {
+      const original = self.deleteSelection;
+      return function (e, ...args) {
+        if (!e || (e.keyCode !== 8 && e.keyCode !== 46)) {
+          return original.apply(this, args);
+        }
+        return false;
+      };
+    }());
+  });
+  // selectize sets autocomplete="new-password", so password managers offer to fill in
+  // passwords; same fix as selectize's (unreleased) autofill_disable plugin
+  const { setup } = Selectize.prototype;
+  // eslint-disable-next-line no-param-reassign
+  Selectize.prototype.setup = function (...args) {
+    setup.apply(this, args);
+    this.$control_input
+      .attr('autocomplete', `miro-${Math.random().toString(36).slice(2)}`)
+      .removeAttr('autofill');
+  };
+}
+// Shiny loads selectize only with the first dropdown, which may be rendered after this script ran
+if (window.Selectize) {
+  patchSelectize(window.Selectize);
+} else {
+  Object.defineProperty(window, 'Selectize', {
+    configurable: true,
+    set(value) {
+      Object.defineProperty(window, 'Selectize', {
+        value, writable: true, configurable: true, enumerable: true,
+      });
+      patchSelectize(value);
+    },
+  });
+}
 
 export function changeTab(object, idActive, idRefer) {
   const tabPane = object.closest('.tabbable');
@@ -428,30 +468,6 @@ $(() => {
       );
     }
   });
-  // code snippet taken from SwishWez: https://stackoverflow.com/questions/21582558/disable-remove-on-backspace-or-remove-ibeam-entirely
-  if (typeof Selectize !== 'undefined') {
-    Selectize.define('no_delete', function () {
-      const self = this;
-      this.deleteSelection = (function () {
-        const original = self.deleteSelection;
-        return function (e, ...args) {
-          if (!e || (e.keyCode !== 8 && e.keyCode !== 46)) {
-            return original.apply(this, args);
-          }
-          return false;
-        };
-      }());
-    });
-    // selectize sets autocomplete="new-password", so password managers offer to fill in
-    // passwords; same fix as selectize's (unreleased) autofill_disable plugin
-    const { setup } = Selectize.prototype;
-    Selectize.prototype.setup = function (...args) {
-      setup.apply(this, args);
-      this.$control_input
-        .attr('autocomplete', `miro-${Math.random().toString(36).slice(2)}`)
-        .removeAttr('autofill');
-    };
-  }
   $(document).on('change', '#selLoadScen, #cbLoadScenSandbox', () => {
     refreshCompBaseline('#loadScenBaselineWrapper');
   });
