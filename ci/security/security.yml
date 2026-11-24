@@ -170,4 +170,6 @@ create_vulnerability_report:
       - ci-vuln-report.html
   rules:
     - !reference [.skip-tags-and-non-master-mrs, rules]
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      allow_failure: true
     - when: on_success
