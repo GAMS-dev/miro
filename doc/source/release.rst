@@ -10,6 +10,13 @@ GAMS MIRO 2.14
 
 (2026-11-19)
 
+GAMS MIRO 2.14.1
+~~~~~~~~~~~~~~~~
+
+(TBD)
+
+- Fix password managers treating multi-select dropdowns as password fields.
+
 Security
 ~~~~~~~~
 

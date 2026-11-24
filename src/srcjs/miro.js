@@ -442,6 +442,15 @@ $(() => {
         };
       }());
     });
+    // selectize sets autocomplete="new-password", so password managers offer to fill in
+    // passwords; same fix as selectize's (unreleased) autofill_disable plugin
+    const { setup } = Selectize.prototype;
+    Selectize.prototype.setup = function (...args) {
+      setup.apply(this, args);
+      this.$control_input
+        .attr('autocomplete', `miro-${Math.random().toString(36).slice(2)}`)
+        .removeAttr('autofill');
+    };
   }
   $(document).on('change', '#selLoadScen, #cbLoadScenSandbox', () => {
     refreshCompBaseline('#loadScenBaselineWrapper');
