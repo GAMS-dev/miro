@@ -240,6 +240,12 @@ test_gamspy_models:
 # MIRO Server
 # test_server and test_server_api share the Engine namespace ENGINE_NS and run one after the other
 
+# only when build_server_images pushed new MIRO Server images
+.skip-without-new-server-images:
+  rules:
+    - if: '$INPUT_RUN_SERVER_TESTS == "false" && $INPUT_BUILD_SERVER_IMAGES == "false" && $CI_COMMIT_BRANCH !~ /^(master|develop|rc)$/ && $CI_MERGE_REQUEST_SOURCE_BRANCH_NAME != "rc"'
+      when: never
+
 test_server:
   tags:
     - linux
@@ -293,6 +299,7 @@ test_server:
   rules:
     - !reference [.skip-tags-and-non-master-mrs, rules]
     - !reference [.skip-tests, rules]
+    - !reference [.skip-without-new-server-images, rules]
     - !reference [.allow-failure-on-force-release, rules]
     - when: on_success
 
@@ -338,6 +345,7 @@ test_server_k8s:
   rules:
     - !reference [.skip-tags-and-non-master-mrs, rules]
     - !reference [.skip-tests, rules]
+    - !reference [.skip-without-new-server-images, rules]
     - !reference [.allow-failure-on-force-release, rules]
     - when: on_success
 

@@ -40,6 +40,10 @@ spec:
       default: false
       description: 'Skip tests on branch pipelines?'
       type: boolean
+    run-server-tests:
+      default: false
+      description: 'Run MIRO Server tests even when no MIRO Server images were built?'
+      type: boolean
     run-tests-master:
       default: false
       description: 'Run tests on master branch (default is no as tests already ran on rc branch)?'
@@ -78,6 +82,7 @@ variables:
   INPUT_FORCE_BUILD_WINDOWS_BUILDER: '$[[ inputs.force-build-windows-builder ]]'
   INPUT_FORCE_RELEASE: '$[[ inputs.force-release ]]'
   INPUT_SKIP_TESTS: '$[[ inputs.skip-tests ]]'
+  INPUT_RUN_SERVER_TESTS: '$[[ inputs.run-server-tests ]]'
   INPUT_RUN_TESTS_MASTER: '$[[ inputs.run-tests-master ]]'
   INPUT_SKIP_NOTARIZATION: '$[[ inputs.skip-notarization ]]'
   INPUT_MAX_TEST_FAILURES: '$[[ inputs.max-test-failures ]]'
