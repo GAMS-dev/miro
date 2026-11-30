@@ -5,7 +5,6 @@ import time
 import unittest
 
 import requests
-from selenium import webdriver
 from selenium.common.exceptions import (
     NoSuchElementException,
     ElementClickInterceptedException,
@@ -17,6 +16,7 @@ from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
 
 from .util import (
+    create_driver,
     drop_file,
     get_image_hash,
     get_image_hash_background_style_b64,
@@ -31,7 +31,6 @@ ENGINE_NS = os.getenv("ENGINE_NS")
 ENGINE_USER = os.getenv("ENGINE_USER")
 ENGINE_PASSWORD = os.getenv("ENGINE_PASSWORD")
 UI_URL = os.getenv("MIRO_PROXY_URL", "http://docker:8080")
-IN_CI = os.getenv("CI", "") != ""
 RUN_K8S_TESTS = os.getenv("RUN_K8S_TESTS", "") != ""
 TEST_ID = "".join(random.choices(string.ascii_lowercase, k=5))
 print(os.getcwd())
@@ -92,31 +91,7 @@ class UITests(unittest.TestCase):
 
     def setUp(self):
         self.ui_url = UI_URL
-        test_browser = os.getenv("TEST_BROWSER", "chrome")
-        if test_browser == "firefox":
-            if IN_CI:
-                self.driver = webdriver.Remote(
-                    options=webdriver.FirefoxOptions(),
-                    command_executor="http://selenium__standalone-firefox:4444/wd/hub",
-                )
-            else:
-                self.driver = webdriver.Firefox()
-        elif test_browser == "chrome":
-            if IN_CI:
-                _options = webdriver.ChromeOptions()
-                _options.add_argument("--headless")
-                _options.add_argument("--no-sandbox")
-                _options.add_argument("--disable-dev-shm-usage")
-                _options.add_argument("--window-size=1920,1080")
-                self.driver = webdriver.Remote(
-                    options=_options,
-                    command_executor="http://selenium__standalone-chrome:4444/wd/hub",
-                )
-            else:
-                self.driver = webdriver.Chrome()
-        else:
-            raise ValueError(f"{test_browser} is not chrome or firefox")
-
+        self.driver = create_driver()
         self.driver.get(self.ui_url)
 
     def login(self):

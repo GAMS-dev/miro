@@ -1,0 +1,19 @@
+services:
+  auth:
+    environment:
+      ENGINE_URL: http://engine-stub:8000
+  engine-stub:
+    image: python:3.13-alpine
+    command: python /engine_stub.py
+    volumes:
+      - ../tests/oidc/engine_stub.py:/engine_stub.py:ro
+    networks:
+      - gamsmiro-network
+  oidc:
+    image: ghcr.io/navikt/mock-oauth2-server:3.0.1
+    environment:
+      SERVER_PORT: 9090
+    ports:
+      - 9090:9090
+    networks:
+      - gamsmiro-network

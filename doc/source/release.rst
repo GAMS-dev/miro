@@ -10,6 +10,13 @@ GAMS MIRO 2.14
 
 (2026-11-19)
 
+GAMS MIRO 2.14.1
+~~~~~~~~~~~~~~~~
+
+(xxxx-xx-xx)
+
+- MIRO Server: Fix login via OpenID Connect.
+
 Security
 ~~~~~~~~
 

@@ -1,8 +1,35 @@
 import base64
 import hashlib
+import os
 
 import requests
+from selenium import webdriver
 from selenium.webdriver.common.by import By
+
+
+def create_driver():
+    test_browser = os.getenv("TEST_BROWSER", "chrome")
+    in_ci = os.getenv("CI", "") != ""
+    if test_browser == "firefox":
+        if in_ci:
+            return webdriver.Remote(
+                options=webdriver.FirefoxOptions(),
+                command_executor="http://selenium__standalone-firefox:4444/wd/hub",
+            )
+        return webdriver.Firefox()
+    if test_browser == "chrome":
+        if in_ci:
+            options = webdriver.ChromeOptions()
+            options.add_argument("--headless")
+            options.add_argument("--no-sandbox")
+            options.add_argument("--disable-dev-shm-usage")
+            options.add_argument("--window-size=1920,1080")
+            return webdriver.Remote(
+                options=options,
+                command_executor="http://selenium__standalone-chrome:4444/wd/hub",
+            )
+        return webdriver.Chrome()
+    raise ValueError(f"{test_browser} is not chrome or firefox")
 
 
 def get_image_hash(

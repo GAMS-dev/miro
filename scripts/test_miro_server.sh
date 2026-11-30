@@ -3,10 +3,12 @@
 set -e
 set -o pipefail
 
+COMPOSE="docker compose -f docker-compose.yml -f ../tests/oidc/docker-compose.yml"
+
 function cleanup {
     pushd miro_server > /dev/null
-        docker compose logs 2>&1 > ../../miro_server_all_logs.txt
-        docker compose down -v
+        $COMPOSE logs 2>&1 >> ../../miro_server_all_logs.txt
+        $COMPOSE down -v
     popd > /dev/null
 }
 
@@ -70,7 +72,25 @@ pushd server > /dev/null
 
     wait_for_url "http://docker:8080" 60
 
-    pytest tests/
+    pytest tests/ --ignore=tests/oidc
+
+    # log in via OpenID Connect with a mock identity provider and a GAMS Engine stub
+    pushd miro_server > /dev/null
+        docker compose logs 2>&1 > ../../miro_server_all_logs.txt
+        docker compose down
+        sed -i -E \
+            -e 's|^(  authentication:).*|\1 openid|' \
+            -e 's|^(    auth-url:).*|\1 http://docker:9090/default/authorize|' \
+            -e 's|^(    token-url:).*|\1 http://oidc:9090/default/token|' \
+            -e 's|^(    jwks-url:).*|\1 http://oidc:9090/default/jwks|' \
+            -e '/^    logout-url:/d' \
+            data/application.yml
+        $COMPOSE up -d
+    popd > /dev/null
+
+    wait_for_url "http://docker:8080" 60
+
+    pytest tests/oidc
 
     cleanup
 

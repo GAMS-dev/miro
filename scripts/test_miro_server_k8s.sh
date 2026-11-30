@@ -119,7 +119,7 @@ EOF
 
           kubectl get pods
 
-          pytest tests/
+          pytest tests/ --ignore=tests/oidc
 
           PSP_VIOLATIONS=$(docker exec $CI_PIPELINE_ID-control-plane cat /var/log/kubernetes/kube-apiserver-audit.log | jq '
   select(.annotations["pod-security.kubernetes.io/audit-violations"] != null and
