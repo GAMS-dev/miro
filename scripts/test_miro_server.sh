@@ -7,7 +7,7 @@ COMPOSE="docker compose -f docker-compose.yml -f ../tests/oidc/docker-compose.ym
 
 function cleanup {
     pushd miro_server > /dev/null
-        $COMPOSE logs 2>&1 >> ../../miro_server_all_logs.txt
+        $COMPOSE logs >> ../../miro_server_all_logs.txt 2>&1
         $COMPOSE down -v
     popd > /dev/null
 }
@@ -76,7 +76,7 @@ pushd server > /dev/null
 
     # log in via OpenID Connect with a mock identity provider and a GAMS Engine stub
     pushd miro_server > /dev/null
-        docker compose logs 2>&1 > ../../miro_server_all_logs.txt
+        docker compose logs > ../../miro_server_all_logs.txt 2>&1
         docker compose down
         sed -i -E \
             -e 's|^(  authentication:).*|\1 openid|' \
