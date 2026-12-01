@@ -75,21 +75,16 @@ upload_dev:
     # upload the platforms that were built even if another build failed
     - when: always
 
-# release (master only): the test jobs only exist if run-tests-master is set
-
-upload_cloudfront:
-  tags:
-    - linux
+# MIRO Desktop and MIRO Server are released after the same jobs (master only); the test jobs only
+# exist if run-tests-master is set
+.release:
   stage: publish
-  image: $CI_REGISTRY_IMAGE/builder-linux:latest
-  id_tokens:
-    ID_TOKEN:
-      aud: https://git.gams.com
   needs:
     - build_windows
     - build_macos
     - build_macos_arm
     - package_linux
+    - build_server_images
     - job: test_windows
       optional: true
     - job: test_macos
@@ -103,6 +98,18 @@ upload_cloudfront:
     - job: test_server_k8s
       optional: true
     - create_vulnerability_report
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "master"'
+      when: on_success
+
+upload_cloudfront:
+  extends: .release
+  tags:
+    - linux
+  image: $CI_REGISTRY_IMAGE/builder-linux:latest
+  id_tokens:
+    ID_TOKEN:
+      aud: https://git.gams.com
   dependencies: [build_windows, build_macos, build_macos_arm, package_linux]
   script:
     - *assume_role_s3
@@ -119,37 +126,18 @@ upload_cloudfront:
     paths:
       - .hashes.txt
     expire_in: 1 week
-  rules:
-    - if: '$CI_COMMIT_BRANCH == "master"'
-      when: on_success
 
 upload_dockerhub:
+  extends: .release
   tags:
     - linux
-  stage: publish
   services:
     - docker:29-dind
   image: $CI_REGISTRY_IMAGE/builder-linux:latest
   id_tokens:
     ID_TOKEN:
       aud: https://git.gams.com
-  # the images pushed to the registry by build_server_images
-  needs:
-    - job: build_server_images
-      artifacts: false
-    - job: test_server_k8s
-      optional: true
-    - job: test_windows
-      optional: true
-    - job: test_macos
-      optional: true
-    - job: test_macos_arm
-      optional: true
-    - job: test_e2e_linux
-      optional: true
-    - job: test_r_bundle_linux
-      optional: true
-    - create_vulnerability_report
+  # the images are pulled from the registry (build_server_images)
   dependencies: []
   variables:
     DOCKER_DRIVER: overlay2
@@ -173,9 +161,6 @@ upload_dockerhub:
         python3 miro_server.py push
         python3 miro_server.py push --registry "${ECR_REGISTRY_URL_US_EAST}"
       popd
-  rules:
-    - if: '$CI_COMMIT_BRANCH == "master"'
-      when: on_success
 
 # the chart refers to the images published by upload_dockerhub
 upload_helm_chart:

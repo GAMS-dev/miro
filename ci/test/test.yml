@@ -51,6 +51,12 @@ test_e2e_linux:
     - !reference [.skip-tags-and-non-master-mrs, rules]
     - !reference [.skip-tests, rules]
     - !reference [.skip-linux, rules]
+    # runs in the CI image pushed by build_server_images
+    - if: '$INPUT_BUILD_CI == "true"'
+      needs:
+        - package_linux
+        - job: build_server_images
+          artifacts: false
     - when: on_success
 
 # R and UI tests on each platform; the first parallel job also runs the e2e tests of the installer
