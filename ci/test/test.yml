@@ -227,7 +227,15 @@ test_linux:
       - src/tests/testthat/_snaps
       - src/tests/logs-tests
     expire_in: 1 week
-  rules: !reference [.rules-mr-tests, rules]
+  rules:
+    # runs in the CI image pushed by build_server_images
+    - if: '$INPUT_BUILD_CI == "true" && $CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "master"'
+      needs:
+        - job: preflight
+          optional: true
+        - job: build_server_images
+          artifacts: false
+    - !reference [.rules-mr-tests, rules]
 
 test_gamspy_models:
   tags:
