@@ -55,27 +55,7 @@ app$expect_values(output = "inputDataTitle")
 app$stop()
 
 configNew <- configWorking
-configNew$inputWidgets$d$validateCols$topeka <- list(
-  min = 11,
-  max = 10,
-  exclude = 9,
-  allowInvalid = TRUE
-)
-jsonlite::write_json(configNew, file.path(jsonPath, "transport.json"),
-  pretty = TRUE, auto_unbox = TRUE, null = "null"
-)
-
-app <- AppDriver$new("../../",
-  variant = NULL,
-  load_timeout = as.integer(Sys.getenv("MIRO_TEST_LOAD_TIMEOUT", "20000")),
-  timeout = as.integer(Sys.getenv("MIRO_TEST_TIMEOUT", "4000"))
-)
-Sys.sleep(0.5)
-expect_true(app$get_js("$('#errorMessages').html().includes('greater than the specified maximum value');", timeout = 10000L))
-Sys.sleep(0.5)
-app$stop()
-
-configNew <- configWorking
+configNew$inputWidgets$d$validateCols$`new-york`$min <- 11
 configNew$inputWidgets$d$validateCols$topeka <- list(
   choices = c(11, 12, 14),
   exclude = 11
@@ -90,6 +70,7 @@ app <- AppDriver$new("../../",
   timeout = as.integer(Sys.getenv("MIRO_TEST_TIMEOUT", "4000"))
 )
 Sys.sleep(0.5)
+expect_true(app$get_js("$('#errorMessages').html().includes('greater than the specified maximum value');", timeout = 10000L))
 expect_true(app$get_js("$('#errorMessages').html().includes('declared as choices and should be excluded');", timeout = 10000L))
 Sys.sleep(0.5)
 app$stop()

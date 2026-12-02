@@ -1,0 +1,53 @@
+# Rebuilt when their Dockerfile changes; the jobs using them wait for the rebuild (optional needs).
+
+builder_image_linux:
+  tags:
+    - linux
+  stage: builder-images
+  image: docker:29-cli
+  services:
+    - docker:29-dind
+  variables:
+    BUILDX_NO_DEFAULT_ATTESTATIONS: "1"
+  needs: []
+  before_script:
+    - apk update && apk add jq
+  script:
+    - cp doc/requirements.txt ci/builder-images/linux/requirements-docs.txt
+    - cd ci/builder-images/linux
+    - docker build -t $CI_REGISTRY_IMAGE/builder-linux:latest --build-arg R_BASE_VERSION=`jq -r ".rVersion" ../../../build-config.json` --build-arg GAMS_VERSION_FULL=`jq -r ".gamsVersion" ../../../build-config.json` .
+    - echo "$CI_REGISTRY_PASSWORD" | docker login $CI_REGISTRY -u $CI_REGISTRY_USER --password-stdin
+    - docker push $CI_REGISTRY_IMAGE/builder-linux:latest
+  rules:
+    - if: '$INPUT_FORCE_BUILD_LINUX_BUILDER == "true"'
+    - if: '$CI_PIPELINE_SOURCE != "push" && $CI_PIPELINE_SOURCE != "merge_request_event"'
+      when: never
+    - changes:
+        paths:
+          - ci/builder-images/linux/Dockerfile
+          - doc/requirements.txt
+        compare_to: develop
+
+builder_image_windows:
+  tags:
+    - windows-shell
+  stage: builder-images
+  needs: []
+  script:
+    - $buildConfig=Get-Content build-config.json | ConvertFrom-Json
+    - $rVersion=$buildConfig.rVersion
+    - $gamsVersion=$buildConfig.gamsVersion
+    - cd ci/builder-images/windows
+    - docker build -t $env:CI_REGISTRY_IMAGE/builder-windows:latest --build-arg R_VERSION=$rVersion --build-arg GAMS_VERSION=$gamsVersion .
+    - $env:CI_REGISTRY_PASSWORD | docker login $env:CI_REGISTRY -u $env:CI_REGISTRY_USER --password-stdin
+    - docker push $env:CI_REGISTRY_IMAGE/builder-windows:latest
+  after_script:
+    - docker logout $env:CI_REGISTRY
+  rules:
+    - if: '$INPUT_FORCE_BUILD_WINDOWS_BUILDER == "true"'
+    - if: '$CI_PIPELINE_SOURCE != "push"'
+      when: never
+    - changes:
+        paths:
+          - ci/builder-images/windows/Dockerfile
+        compare_to: develop

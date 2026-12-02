@@ -2,7 +2,7 @@
 # Uploads the installers and update metadata for the auto-updater to updates/<channel>/<platform>-<arch>/,
 # replacing the previous build. On the dev channel, platforms that were not built in this pipeline are kept
 # and builds of newer pipelines are not replaced.
-# Usage: ci/s3_upload_updates.sh latest|dev
+# Usage: ci/publish/s3_upload_updates.sh latest|dev
 
 set -eo pipefail
 shopt -s nullglob

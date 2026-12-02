@@ -1,0 +1,241 @@
+.assume_role_s3: &assume_role_s3
+  - >
+    STS=($(aws sts assume-role-with-web-identity
+    --role-arn ${S3_ROLE_ARN:-$AWS_S3_ROLE_ARN}
+    --role-session-name "GitLabRunner-${CI_PROJECT_ID}-${CI_PIPELINE_ID}"
+    --web-identity-token "$ID_TOKEN"
+    --duration-seconds 3600
+    --query 'Credentials.[AccessKeyId,SecretAccessKey,SessionToken]'
+    --output text))
+  - export AWS_ACCESS_KEY_ID="${STS[0]}"
+  - export AWS_SECRET_ACCESS_KEY="${STS[1]}"
+  - export AWS_SESSION_TOKEN="${STS[2]}"
+
+.assume_role_s3_helm: &assume_role_s3_helm
+  - >
+    STS=($(aws sts assume-role-with-web-identity
+    --role-arn ${AWS_S3_HELM_ROLE_ARN}
+    --role-session-name "GitLabRunner-${CI_PROJECT_ID}-${CI_PIPELINE_ID}"
+    --web-identity-token "$ID_TOKEN"
+    --duration-seconds 3600
+    --query 'Credentials.[AccessKeyId,SecretAccessKey,SessionToken]'
+    --output text))
+  - export AWS_ACCESS_KEY_ID="${STS[0]}"
+  - export AWS_SECRET_ACCESS_KEY="${STS[1]}"
+  - export AWS_SESSION_TOKEN="${STS[2]}"
+
+.assume_role_ecr: &assume_role_ecr
+  - >
+    STS=($(aws sts assume-role-with-web-identity
+    --role-arn ${ECR_ROLE_ARN}
+    --role-session-name "GitLabRunner-${CI_PROJECT_ID}-${CI_PIPELINE_ID}"
+    --web-identity-token "$ID_TOKEN"
+    --duration-seconds 3600
+    --query 'Credentials.[AccessKeyId,SecretAccessKey,SessionToken]'
+    --output text))
+  - export AWS_ACCESS_KEY_ID="${STS[0]}"
+  - export AWS_SECRET_ACCESS_KEY="${STS[1]}"
+  - export AWS_SESSION_TOKEN="${STS[2]}"
+
+# latest build of develop or a feature branch for the dev update channel (MIRO_UPDATE_CHANNEL=dev)
+upload_dev:
+  tags:
+    - linux
+  stage: publish
+  image: $CI_REGISTRY_IMAGE/builder-linux:latest
+  id_tokens:
+    ID_TOKEN:
+      aud: https://git.gams.com
+  # runs as soon as the builds are done, without waiting for the tests
+  needs:
+    - preflight
+    - job: build_windows
+      optional: true
+    - job: build_macos
+      optional: true
+    - job: build_macos_arm
+      optional: true
+    - job: package_linux
+      optional: true
+  # an older pipeline must not overwrite a newer build
+  resource_group: s3_updates_dev
+  variables:
+    # may only write to updates/dev, but can be assumed from any branch
+    S3_ROLE_ARN: $AWS_S3_DEV_ROLE_ARN
+  script:
+    - *assume_role_s3
+    - ./ci/publish/s3_upload_updates.sh dev
+  rules:
+    - if: $CI_COMMIT_TAG
+      when: never
+    - if: '$CI_COMMIT_BRANCH == "master"'
+      when: never
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME != "master"'
+      when: never
+    # upload the platforms that were built even if another build failed
+    - when: always
+
+# MIRO Desktop and MIRO Server are released after the same jobs (master only); the test jobs only
+# exist if run-tests-master is set
+.release:
+  stage: publish
+  needs:
+    - build_windows
+    - build_macos
+    - build_macos_arm
+    - package_linux
+    - build_server_images
+    - job: test_windows
+      optional: true
+    - job: test_macos
+      optional: true
+    - job: test_macos_arm
+      optional: true
+    - job: test_e2e_linux
+      optional: true
+    - job: test_r_bundle_linux
+      optional: true
+    - job: test_server_k8s
+      optional: true
+    - create_vulnerability_report
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "master"'
+      when: on_success
+
+upload_cloudfront:
+  extends: .release
+  tags:
+    - linux
+  image: $CI_REGISTRY_IMAGE/builder-linux:latest
+  id_tokens:
+    ID_TOKEN:
+      aud: https://git.gams.com
+  dependencies: [build_windows, build_macos, build_macos_arm, package_linux]
+  script:
+    - *assume_role_s3
+    - echo "MIRO_SHA_HASH_WIN=`sha256sum dist/*.exe |cut -d ' ' -f1`" > .hashes.txt
+    - echo "MIRO_SHA_HASH_MAC_ARM=`sha256sum dist/arm/*.dmg |cut -d ' ' -f1`" >> .hashes.txt
+    - echo "MIRO_SHA_HASH_MAC_X86=`sha256sum dist/*.dmg |cut -d ' ' -f1`" >> .hashes.txt
+    - echo "MIRO_SHA_HASH_LINUX=`sha256sum dist/*.AppImage |cut -d ' ' -f1`" >> .hashes.txt
+    - echo "MIRO_SHA_HASH_DEB_LINUX=`sha256sum dist/*.deb |cut -d ' ' -f1`" >> .hashes.txt
+    - echo "MIRO_SHA_HASH_RPM_LINUX=`sha256sum dist/*.rpm |cut -d ' ' -f1`" >> .hashes.txt
+    # before s3_upload_artifacts.sh moves the installers
+    - ./ci/publish/s3_upload_updates.sh latest
+    - ./ci/publish/s3_upload_artifacts.sh
+  artifacts:
+    paths:
+      - .hashes.txt
+    expire_in: 1 week
+
+upload_dockerhub:
+  extends: .release
+  tags:
+    - linux
+  services:
+    - docker:29-dind
+  image: $CI_REGISTRY_IMAGE/builder-linux:latest
+  id_tokens:
+    ID_TOKEN:
+      aud: https://git.gams.com
+  # the images are pulled from the registry (build_server_images)
+  dependencies: []
+  variables:
+    DOCKER_DRIVER: overlay2
+    DOCKER_TLS_VERIFY: 1
+    DOCKER_TLS_CERTDIR: '/certs'
+    DOCKER_CERT_PATH: '/certs/client'
+    DOCKER_HOST: tcp://docker:2376
+  before_script:
+    - echo "$DOCKERHUB_PASS" | docker login -u $DOCKERHUB_USER --password-stdin
+    - echo "$CI_REGISTRY_PASSWORD" | docker login $CI_REGISTRY -u $CI_REGISTRY_USER --password-stdin
+    - aws configure set default.region us-east-1
+    - *assume_role_ecr
+    - aws ecr get-login-password --region us-east-1 | docker login --username AWS --password-stdin $ECR_REGISTRY_URL_US_EAST
+  script:
+    - echo -e "\e[0Ksection_start:`date +%s`:download_image_section[collapsed=true]\r\e[0KDownloading images section"
+    - cd server && python3 miro_server.py download ${CI_REGISTRY_IMAGE} && cd ..
+    - echo -e "\e[0Ksection_end:`date +%s`:download_image_section\r\e[0K"
+    - >
+      pushd server
+        echo "$CI_REGISTRY_PASSWORD" | docker login $CI_REGISTRY -u $CI_REGISTRY_USER --password-stdin
+        python3 miro_server.py push
+        python3 miro_server.py push --registry "${ECR_REGISTRY_URL_US_EAST}"
+      popd
+
+# the chart refers to the images published by upload_dockerhub
+upload_helm_chart:
+  tags:
+    - linux
+  stage: publish
+  image: $CI_REGISTRY_IMAGE/gamsmiro-server-ci:latest
+  id_tokens:
+    ID_TOKEN:
+      aud: https://git.gams.com
+  needs:
+    - job: upload_dockerhub
+      artifacts: false
+  dependencies: []
+  variables:
+    CHART_DIR: 'server/kubernetes/gams-miro-server'
+  before_script:
+    - aws configure set default.region us-east-1
+    - *assume_role_s3_helm
+    - echo "$HELM_GPG_PRIVATE_KEY_ARMOR" > /tmp/priv.asc
+    - export GNUPGHOME="${CI_PROJECT_DIR}/.gnupg"
+    - mkdir -p "$GNUPGHOME" && chmod 700 "$GNUPGHOME"
+    - gpg --batch --import /tmp/priv.asc
+    - echo -e "5\ny\n" | gpg --command-fd 0 --expert --batch --edit-key "$HELM_GPG_KEY_FPR" trust quit
+    - gpg --export > "${GNUPGHOME}/pubring.gpg"
+    - gpg --export-secret-keys --pinentry-mode loopback --passphrase "$HELM_GPG_PASSPHRASE" > "${GNUPGHOME}/secring.gpg"
+    - gpg --list-secret-keys --keyid-format LONG
+  script:
+    - helm dependency update "$CHART_DIR" || true
+    - helm lint "$CHART_DIR" || true
+    - echo -n "$HELM_GPG_PASSPHRASE" > /tmp/helm-passphrase.txt
+    - chmod 600 /tmp/helm-passphrase.txt
+    - |
+      helm package --sign "$CHART_DIR" \
+        --key "${HELM_GPG_KEY_NAME}" \
+        --keyring "${GNUPGHOME}/secring.gpg" \
+        --passphrase-file /tmp/helm-passphrase.txt
+    - |
+      for f in ./*.tgz ./*.tgz.prov; do
+        [ -f "$f" ] || continue;
+        echo "Uploading $f";
+        aws s3 cp "$f" "s3://${HELM_REPO_S3_BUCKET}/" \
+          --cache-control "public, max-age=31536000, immutable" \
+          --only-show-errors;
+      done
+    - ./ci/publish/update-helm-index.sh
+  after_script:
+    - rm -rf /tmp/priv.asc /tmp/helm-passphrase.txt "${CI_PROJECT_DIR}/.gnupg"
+  artifacts:
+    paths:
+      - '*.tgz'
+      - '*.tgz.prov'
+      - index.yaml
+    expire_in: 1 week
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "master"'
+      when: on_success
+
+# downstream projects using the new images; the INPUT_* variables are not passed on
+.downstream:
+  stage: publish
+  needs: [upload_dockerhub]
+  trigger:
+    forward:
+      yaml_variables: false
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "master"'
+      when: on_success
+
+update_saas:
+  extends: .downstream
+  trigger:
+    project: miro/miro-saas
+
+update_gallery:
+  extends: .downstream
+  trigger:
+    project: miro/miro-gallery

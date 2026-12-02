@@ -17,6 +17,7 @@ GAMS MIRO 2.14.1
 
 - MIRO Server: Fix login via OpenID Connect.
 - Fix dashboard comparison failing in apps deployed with MIRO 2.13 or older when no sandbox scenario is compared.
+- Fix password managers treating multi-select dropdowns as password fields.
 
 Security
 ~~~~~~~~

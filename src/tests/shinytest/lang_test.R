@@ -7,9 +7,7 @@ Sys.sleep(2L)
 
 expect_identical(
   iconv(as.character(app$get_values()[["output"]][["inputDataTitle"]][["html"]])),
-  if (Sys.getenv("MIRO_LANG") == "en") {
-    "<i>&lt;New Scenario&gt;</i>"
-  } else if (Sys.getenv("MIRO_LANG") == "de") {
+  if (Sys.getenv("MIRO_LANG") == "de") {
     "<i>&lt;Neues Szenario&gt;</i>"
   } else if (Sys.getenv("MIRO_LANG") == "cn") {
     "<i>&lt;新建场景&gt;</i>"

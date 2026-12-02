@@ -1,0 +1,175 @@
+# The vulnerability report (create_vulnerability_report) is published in the documentation.
+
+dependency_scanning_js:
+  tags:
+    - linux
+  stage: security
+  needs: [preflight]
+  script:
+    - echo -n '{"launcher":' > npm-audit-report.json
+    - npm i --package-lock-only --ignore-scripts --force
+    - npm audit --omit=dev --json | tr -d '\n' >> npm-audit-report.json || true
+    - echo -n ',"ui":' >> npm-audit-report.json
+    - |
+      pushd src
+        npm audit --omit=dev --json | tr -d '\n' >> ../npm-audit-report.json || true
+      popd
+    - echo -n ',"server_admin":' >> npm-audit-report.json
+    - |
+      pushd server/admin
+        npm i --package-lock-only --ignore-scripts
+        npm audit --omit=dev --json | tr -d '\n' >> ../../npm-audit-report.json || true
+      popd
+    - echo -n '}' >> npm-audit-report.json
+  artifacts:
+    paths:
+      - npm-audit-report.json
+  rules:
+    - !reference [.skip-tags-and-non-master-mrs, rules]
+    - when: on_success
+
+dependency_scanning_r:
+  tags:
+    - linux
+  stage: security
+  needs: [preflight]
+  variables:
+    GIT_SUBMODULE_STRATEGY: normal
+  script:
+    - Rscript ci/security/checkVuln.R
+  artifacts:
+    paths:
+      - r-audit-report.json
+  rules:
+    - !reference [.skip-tags-and-non-master-mrs, rules]
+    - when: on_success
+
+dependency_scanning_python:
+  tags:
+    - linux
+  stage: security
+  needs: [preflight]
+  script:
+    - pip-audit -r server/auth/requirements.txt -f json > audit-auth.json || true
+    - python3 ./ci/security/create_pip_audit_report.py pip-audit-report.json audit-auth.json
+  artifacts:
+    paths:
+      - pip-audit-report.json
+  rules:
+    - !reference [.skip-tags-and-non-master-mrs, rules]
+    - when: on_success
+
+# container_scanning comes from the GitLab template and scans the UI image. The MIRO Server images are
+# taken from the registry: latest on master, unstable on develop and rc, feature otherwise.
+container_scanning:
+  tags:
+    - linux
+  stage: security
+  needs:
+    - preflight
+    - job: build_server_images
+      artifacts: false
+      optional: true
+  variables:
+    CS_DOCKERFILE_PATH: 'server/ui/Dockerfile'
+    GIT_STRATEGY: 'fetch'
+    CS_IGNORE_UNFIXED: 'true'
+    CS_SERVER_IMAGE: miro-ui
+  before_script:
+    - IMAGE_TAG="latest" && [[ "$CI_COMMIT_BRANCH" != "master" ]] && IMAGE_TAG="feature" && ([[ "$CI_COMMIT_BRANCH" == "develop" ]] || [[ "$CI_COMMIT_BRANCH" == "rc" ]] || [[ "$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME" == "rc" ]]) && IMAGE_TAG=unstable
+    - export CS_IMAGE=$CI_REGISTRY_IMAGE/$CS_SERVER_IMAGE:$IMAGE_TAG
+  after_script:
+    - cp gl-container-scanning-report.json gl-container-scanning-report-ui.json
+  artifacts:
+    paths:
+      - gl-container-scanning-report-ui.json
+  rules:
+    - !reference [.skip-tags-and-non-master-mrs, rules]
+    - !reference [.allow-failure-on-force-release, rules]
+    # the template allows failure
+    - if: '$CI_COMMIT_BRANCH == "master"'
+      allow_failure: false
+    - when: on_success
+
+container_scanning_admin:
+  extends: container_scanning
+  variables:
+    CS_DOCKERFILE_PATH: 'server/admin/Dockerfile'
+    CS_SERVER_IMAGE: miro-admin
+  after_script:
+    - cp gl-container-scanning-report.json gl-container-scanning-report-admin.json
+  artifacts:
+    paths:
+      - gl-container-scanning-report-admin.json
+
+container_scanning_auth:
+  extends: container_scanning
+  variables:
+    CS_DOCKERFILE_PATH: 'server/auth/Dockerfile'
+    CS_SERVER_IMAGE: miro-auth
+  after_script:
+    - cp gl-container-scanning-report.json gl-container-scanning-report-auth.json
+  artifacts:
+    paths:
+      - gl-container-scanning-report-auth.json
+
+container_scanning_proxy:
+  extends: container_scanning
+  variables:
+    CS_DOCKERFILE_PATH: 'server/proxy/Dockerfile'
+    CS_SERVER_IMAGE: miro-proxy
+  after_script:
+    - cp gl-container-scanning-report.json gl-container-scanning-report-proxy.json
+  artifacts:
+    paths:
+      - gl-container-scanning-report-proxy.json
+
+container_scanning_sproxy:
+  extends: container_scanning
+  variables:
+    CS_DOCKERFILE_PATH: 'server/docker-socket-proxy/Dockerfile'
+    CS_SERVER_IMAGE: miro-sproxy
+  after_script:
+    - cp gl-container-scanning-report.json gl-container-scanning-report-sproxy.json
+  artifacts:
+    paths:
+      - gl-container-scanning-report-sproxy.json
+
+container_scanning_db:
+  extends: container_scanning
+  needs: [preflight]
+  variables:
+    CS_IMAGE: 'postgres:16.1-alpine'
+  before_script: []
+  after_script:
+    - cp gl-container-scanning-report.json gl-container-scanning-report-db.json
+  artifacts:
+    paths:
+      - gl-container-scanning-report-db.json
+
+create_vulnerability_report:
+  tags:
+    - linux
+  stage: security
+  # the database image is scanned but not part of the published report
+  needs:
+    - dependency_scanning_js
+    - dependency_scanning_r
+    - dependency_scanning_python
+    - container_scanning
+    - container_scanning_admin
+    - container_scanning_auth
+    - container_scanning_proxy
+    - container_scanning_sproxy
+    - job: container_scanning_db
+      artifacts: false
+  script:
+    - python3 ci/security/create_vuln_report.py
+  artifacts:
+    paths:
+      - ci-vuln-report.html
+  rules:
+    - !reference [.skip-tags-and-non-master-mrs, rules]
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      allow_failure: true
+    - when: on_success

@@ -1,0 +1,410 @@
+# MIRO Desktop
+
+test_r_bundle_linux:
+  tags:
+    - linux
+  stage: test
+  image: $DISTRO
+  needs: [bundle_r_linux]
+  parallel:
+    matrix:
+      - DISTRO: ['rockylinux:8', 'rockylinux:9', 'ubuntu:22.04', 'ubuntu:24.04', 'debian:12', 'fedora:42', 'archlinux:latest']
+  before_script:
+    # stock container images lack CA certificates, tar and which that desktop installations have
+    - if command -v apt-get; then apt-get update && apt-get install -y --no-install-recommends ca-certificates; elif command -v dnf; then dnf install -y tar gzip which; else pacman -Sy --noconfirm which; fi
+  script:
+    - sh ci/package/linux-bundled-r/smoke-test.sh build/linux/miro-r-linux-*.tar.gz
+  rules:
+    - !reference [.skip-tags-and-non-master-mrs, rules]
+    - !reference [.skip-tests, rules]
+    - !reference [.skip-linux, rules]
+    - when: on_success
+
+test_e2e_linux:
+  tags:
+    - linux
+  stage: test
+  retry: 1
+  needs: [package_linux]
+  parallel:
+    matrix:
+      - DISPLAY_SERVER: [x11, wayland]
+  before_script:
+    - yarn install --frozen-lockfile
+  script:
+    - apt-get update && apt-get install -y --no-install-recommends xvfb mutter dbus ./dist/*.deb
+    - export PATH="$GAMS_SYS_DIR:$PATH"
+    - ci/test/run-e2e-linux.sh "$DISPLAY_SERVER"
+  cache:
+    - key:
+        files:
+          - yarn.lock
+      paths:
+        - node_modules/
+      policy: pull
+  artifacts:
+    when: always
+    paths:
+      - launcher-logs
+    expire_in: 1 week
+  rules:
+    - !reference [.skip-tags-and-non-master-mrs, rules]
+    - !reference [.skip-tests, rules]
+    - !reference [.skip-linux, rules]
+    # runs in the CI image pushed by build_server_images
+    - if: '$INPUT_BUILD_CI == "true"'
+      needs:
+        - package_linux
+        - job: build_server_images
+          artifacts: false
+    - when: on_success
+
+# R and UI tests on each platform; the first parallel job also runs the e2e tests of the installer
+.test_desktop:
+  stage: test
+  parallel: 4
+  retry: 1
+  variables:
+    MIRO_MAX_TEST_FAILURES: $INPUT_MAX_TEST_FAILURES
+    MIRO_TEST_BYTECODE: 'true'
+  cache:
+    - key:
+        files:
+          - src/miro-pkg-lock.csv
+      paths:
+        - r
+      policy: pull
+    - key: build-cache
+      paths:
+        - build/lib_devel/
+      policy: pull
+    - key:
+        files:
+          - yarn.lock
+      paths:
+        - node_modules/
+      policy: pull
+  artifacts:
+    when: always
+    reports:
+      junit: src/test-out.xml
+    paths:
+      - src/tests/testthat/_snaps
+      - src/tests/logs-tests
+      - launcher-logs
+    expire_in: 1 week
+
+test_windows:
+  extends: .test_desktop
+  tags:
+    - windows
+  image: $CI_REGISTRY_IMAGE/builder-windows:latest
+  needs: [build_windows]
+  before_script:
+    - yarn install --frozen-lockfile
+    - $env:FORCE_RELEASE = if ("$env:INPUT_FORCE_RELEASE" -ceq "true") { "yes" } else { "no" }
+  script:
+    - |
+      if ($env:CI_NODE_INDEX -eq 1) {
+        cd dist
+        $installer = Get-ChildItem *.exe | Select-Object -First 1
+        echo "Using installer: $installer"
+        Start-Process -FilePath $installer -ArgumentList '/S' -Wait
+        cd ..
+        $env:MIRO_EXEC_PATH="C:\Users\ContainerAdministrator\AppData\Local\Programs\GAMS MIRO\GAMS MIRO.exe"
+        yarn playwright test
+      }
+    - yarn test gams_sys_dir=$env:GAMS_SYS_DIR
+  rules:
+    - !reference [.skip-tags-and-non-master-mrs, rules]
+    - !reference [.skip-tests, rules]
+    - !reference [.skip-windows, rules]
+    - when: on_success
+
+.test_macos:
+  extends: .test_desktop
+  variables:
+    LANG: en_US.UTF-8
+    LC_ALL: en_US.UTF-8
+  before_script:
+    - yarn install --frozen-lockfile
+    - export FORCE_RELEASE=$([ "$INPUT_FORCE_RELEASE" = true ] && echo "yes" || echo "no")
+  after_script:
+    - hdiutil detach -force tmp/mnt
+
+test_macos:
+  extends: .test_macos
+  tags:
+    - macos
+  needs: [build_macos]
+  script:
+    - |
+      if [ "$CI_NODE_INDEX" -eq 1 ]; then
+        mkdir -p tmp/mnt
+        hdiutil attach dist/*.dmg -mountpoint tmp/mnt -nobrowse -quiet
+        export MIRO_EXEC_PATH="${PWD}/tmp/mnt/GAMS MIRO.app/Contents/MacOS/GAMS MIRO"
+        yarn playwright test
+      fi
+    - yarn test gams_sys_dir=${GAMS_PATH_MACOS}
+  rules:
+    - !reference [.skip-tags-and-non-master-mrs, rules]
+    - !reference [.skip-tests, rules]
+    - !reference [.skip-macos, rules]
+    - when: on_success
+
+test_macos_arm:
+  extends: .test_macos
+  tags:
+    - macos-arm64
+  needs: [build_macos_arm]
+  script:
+    - |
+      if [ "$CI_NODE_INDEX" -eq 1 ]; then
+        mkdir -p tmp/mnt
+        hdiutil attach dist/arm/*.dmg -mountpoint tmp/mnt -nobrowse -quiet
+        export MIRO_EXEC_PATH="${PWD}/tmp/mnt/GAMS MIRO.app/Contents/MacOS/GAMS MIRO"
+        yarn playwright test
+      fi
+    - rm -f "/Users/gitlab/Library/Application Support/Chromium/SingletonLock"
+    - yarn test gams_sys_dir=${GAMS_PATH_MACOS_ARM}
+  rules:
+    - !reference [.skip-tags-and-non-master-mrs, rules]
+    - !reference [.skip-tests, rules]
+    - !reference [.skip-macos-arm, rules]
+    - when: on_success
+
+# merge request pipelines only; in merge requests into master they wait for the manual start
+
+.rules-mr-tests:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "master"'
+      when: on_success
+    - if: $CI_MERGE_REQUEST_TITLE =~ /^Draft:/
+      when: manual
+    - if: $CI_MERGE_REQUEST_ID
+
+test_linux:
+  tags:
+    - linux
+  stage: test
+  parallel: 4
+  retry: 1
+  needs:
+    - job: preflight
+      optional: true
+  services:
+    - name: postgres:16.1-alpine
+  variables:
+    MIRO_DB_TYPE: postgres
+    MIRO_DB_HOST: postgres
+    MIRO_DB_NAME: mirotests
+    MIRO_DB_USERNAME: mirotests
+    MIRO_DB_PASSWORD: mirotests # betterleaks:allow
+    POSTGRES_DB: $MIRO_DB_NAME
+    POSTGRES_USER: $MIRO_DB_USERNAME
+    POSTGRES_PASSWORD: $MIRO_DB_PASSWORD
+    POSTGRES_HOST_AUTH_METHOD: trust
+    GAMSPY_INTERPRETER_PATH: /usr/bin/python3
+    MIRO_MAX_TEST_FAILURES: $INPUT_MAX_TEST_FAILURES
+    MIRO_TEST_BYTECODE: 'true'
+    PYTHON_EXEC_PATH: /usr/bin/python3
+  before_script:
+    - export FORCE_RELEASE=$([ "$INPUT_FORCE_RELEASE" = true ] && echo "yes" || echo "no")
+    - source /etc/profile.d/ci.sh
+  script:
+    - mchecklic
+    - mtestall
+    - |
+      max_mem_kb=$(cat "profile.txt" | grep "Maximum resident set size" | awk '{print $6}')
+      max_mem_mb=$((max_mem_kb / 1024))
+      echo "Maximum memory usage: $max_mem_mb MB"
+  interruptible: true
+  artifacts:
+    when: always
+    reports:
+      junit: src/test-out.xml
+    paths:
+      - src/tests/testthat/_snaps
+      - src/tests/logs-tests
+    expire_in: 1 week
+  rules:
+    # runs in the CI image pushed by build_server_images
+    - if: '$INPUT_BUILD_CI == "true" && $CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "master"'
+      needs:
+        - job: preflight
+          optional: true
+        - job: build_server_images
+          artifacts: false
+    - !reference [.rules-mr-tests, rules]
+
+test_gamspy_models:
+  tags:
+    - linux
+  stage: test
+  image: python:3.13
+  needs:
+    - job: preflight
+      optional: true
+  before_script:
+    - pip install --force-reinstall git+https://github.com/GAMS-dev/gamspy.git@develop
+  script:
+    - ./ci/test/test_gamspy_models.sh
+  rules: !reference [.rules-mr-tests, rules]
+
+# MIRO Server
+# test_server and test_server_api share the Engine namespace ENGINE_NS and run one after the other
+
+# only when build_server_images pushed new MIRO Server images
+.skip-without-new-server-images:
+  rules:
+    - if: '$INPUT_RUN_SERVER_TESTS == "false" && $INPUT_BUILD_SERVER_IMAGES == "false" && $CI_COMMIT_BRANCH !~ /^(master|develop|rc)$/ && $CI_MERGE_REQUEST_SOURCE_BRANCH_NAME != "rc"'
+      when: never
+
+test_server:
+  tags:
+    - linux
+  stage: test
+  image: $CI_REGISTRY_IMAGE/gamsmiro-server-ci:latest
+  retry: 1
+  # images from the registry; older images if they were not built in this pipeline
+  needs:
+    - preflight
+    - job: build_server_images
+      artifacts: false
+      optional: true
+  services:
+    - docker:29-dind
+    - selenium/standalone-chrome
+  variables:
+    MIRO_PROXY_URL: http://docker:8080
+    DOCKER_DRIVER: overlay2
+    DOCKER_TLS_VERIFY: 1
+    DOCKER_TLS_CERTDIR: '/certs'
+    DOCKER_CERT_PATH: '/certs/client'
+    DOCKER_HOST: tcp://docker:2376
+    FF_NETWORK_PER_BUILD: 'true'
+  before_script:
+    - echo "$CI_REGISTRY_PASSWORD" | docker login $CI_REGISTRY -u $CI_REGISTRY_USER --password-stdin
+  script:
+    - ./ci/test/test_miro_server.sh
+    - |
+      BAD_LOGS=$(grep "auth-1" miro_server_all_logs.txt | sed -E -n '/\[[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2},[0-9]{3}\] [A-Z]+ - [a-zA-Z0-9_.]+ -/!p')
+      if [ -n "$BAD_LOGS" ]; then
+        echo "🚨 ERROR: Found auth-1 logs with incorrect formatting:"
+        echo "$BAD_LOGS"
+        exit 1
+      fi
+    - |
+      if grep -q "Failed to initialize container log storage" miro_server_all_logs.txt; then
+        echo "🚨 ERROR: The proxy cannot write container logs to server/miro_server/logs"
+        exit 1
+      fi
+      if ! find server/miro_server/logs/container-logs -type f -size +0 2>/dev/null | grep -q .; then
+        echo "🚨 ERROR: No container logs with content were written to server/miro_server/logs/container-logs"
+        ls -laR server/miro_server/logs || true
+        exit 1
+      fi
+  artifacts:
+    when: always
+    paths:
+      - miro_server_all_logs.txt
+      - server/miro_server/logs/**
+    expire_in: 1 week
+  rules:
+    - !reference [.skip-tags-and-non-master-mrs, rules]
+    - !reference [.skip-tests, rules]
+    - !reference [.skip-without-new-server-images, rules]
+    - !reference [.allow-failure-on-force-release, rules]
+    - when: on_success
+
+test_server_k8s:
+  tags:
+    - linux
+  stage: test
+  image: $CI_REGISTRY_IMAGE/gamsmiro-server-ci:latest
+  retry: 1
+  # runs once the Docker Compose deployment works
+  needs:
+    - job: test_server
+      artifacts: false
+  services:
+    - docker:29-dind
+    - selenium/standalone-chrome
+  variables:
+    MIRO_PROXY_URL: http://docker:30080
+    DOCKER_DRIVER: overlay2
+    DOCKER_TLS_VERIFY: 1
+    DOCKER_TLS_CERTDIR: '/certs'
+    DOCKER_CERT_PATH: '/certs/client'
+    DOCKER_HOST: tcp://docker:2376
+    FF_NETWORK_PER_BUILD: 'true'
+    PYTEST_JUNIT: 'report.xml'
+    PYTEST_COV: 'coverage.xml'
+  before_script:
+    - echo "$CI_REGISTRY_PASSWORD" | docker login $CI_REGISTRY -u $CI_REGISTRY_USER --password-stdin
+    - mkdir kind-logs
+  script:
+    - export ENGINE_NS="${ENGINE_NS_2}"
+    - ./ci/test/test_miro_server_k8s.sh
+  artifacts:
+    when: always
+    expire_in: 1 week
+    paths:
+      - ./kind-logs
+    reports:
+      junit: $PYTEST_JUNIT
+      coverage_report:
+        coverage_format: cobertura
+        path: $PYTEST_COV
+  rules:
+    - !reference [.skip-tags-and-non-master-mrs, rules]
+    - !reference [.skip-tests, rules]
+    - !reference [.skip-without-new-server-images, rules]
+    - !reference [.allow-failure-on-force-release, rules]
+    - when: on_success
+
+test_server_api:
+  tags:
+    - linux
+  stage: test
+  image: docker:29-cli
+  # miro-auth-test:unstable from the registry
+  needs:
+    - job: build_server_images
+      artifacts: false
+      optional: true
+    - job: test_server
+      artifacts: false
+      optional: true
+  services:
+    - name: docker:29-dind
+    - name: postgres:16.1-alpine
+      alias: postgres
+  variables:
+    DOCKER_DRIVER: overlay2
+    DOCKER_TLS_CERTDIR: '/certs'
+    FF_NETWORK_PER_BUILD: 'true'
+    GMS_MIRO_DATABASE_HOST: postgres
+    GMS_MIRO_DATABASE: miroapitests
+    GMS_MIRO_DATABASE_USER: mirotests
+    GMS_MIRO_DATABASE_PWD: mirotests
+    POSTGRES_DB: $GMS_MIRO_DATABASE
+    POSTGRES_USER: $GMS_MIRO_DATABASE_USER
+    POSTGRES_PASSWORD: $GMS_MIRO_DATABASE_PWD
+    POSTGRES_HOST_AUTH_METHOD: trust
+    PYTEST_JUNIT: 'report.xml'
+    PYTEST_COV: 'coverage.xml'
+  before_script:
+    - echo "$CI_REGISTRY_PASSWORD" | docker login $CI_REGISTRY -u $CI_REGISTRY_USER --password-stdin
+  script:
+    - docker pull ${CI_REGISTRY_IMAGE}/miro-auth-test:unstable && docker tag ${CI_REGISTRY_IMAGE}/miro-auth-test:unstable miro-auth-test || exit 1
+    - ./ci/test/run-api-tests.sh
+  artifacts:
+    when: always
+    expire_in: 1 week
+    reports:
+      junit: $PYTEST_JUNIT
+      coverage_report:
+        coverage_format: cobertura
+        path: $PYTEST_COV
+  rules: !reference [.rules-mr-tests, rules]

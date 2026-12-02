@@ -183,7 +183,7 @@ const getRVersion = async (rPath) => {
         '-t',
         'gamsmiro-ci',
         '-f',
-        'ci/Dockerfile',
+        'ci/build/ci-images/Dockerfile',
         '.',
       ]);
       subprocCi.stderr.pipe(process.stderr);
@@ -194,7 +194,7 @@ const getRVersion = async (rPath) => {
         '-t',
         'gamsmiro-server-ci',
         '-f',
-        'ci/Dockerfile-server-tests',
+        'ci/build/ci-images/Dockerfile-server-tests',
         '.',
       ]);
       subprocCi.stderr.pipe(process.stderr);

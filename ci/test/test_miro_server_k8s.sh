@@ -74,7 +74,7 @@ EOF
       do
           rm -fr mnt
           mkdir -m 0770 mnt
-          kind create cluster --image kindest/node:v$K8_VERSION --name $CI_PIPELINE_ID --wait 180s --config ../ci/kind-config.yaml
+          kind create cluster --image kindest/node:v$K8_VERSION --name $CI_PIPELINE_ID --wait 180s --config ../ci/test/kind-config.yaml
           sed -i -e "s/0.0.0.0/docker/g" $HOME/.kube/config
           kubectl create secret docker-registry gitlab --from-file=.dockerconfigjson=$HOME/.docker/config.json
           # apply default-deny-all network policy

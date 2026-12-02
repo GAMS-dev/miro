@@ -69,7 +69,7 @@ Note that in order for your artifact to be properly signed, you need to specify 
 * Apple ID password (for notarisation): `APPLEIDPASS`
 
 ## Auto-update
-Release builds (`master`) upload a copy of their installers and the update metadata to `updates/latest/<platform>-<arch>/` on S3. Every other CI build (`develop`, feature branch pipelines started manually and `rc`) gets a version such as `2.14.0-dev.<pipeline>.<branch>` (see `ci/set-dev-version.js`), and the `upload_dev` job replaces the previous build in `updates/dev/<platform>-<arch>/` right after the builds, without waiting for the tests. The About dialog shows this version as *Build*.
+Release builds (`master`) upload a copy of their installers and the update metadata to `updates/latest/<platform>-<arch>/` on S3. Every other CI build (`develop`, feature branch pipelines started manually and `rc`) gets a version such as `2.14.0-dev.<pipeline>.<branch>` (see `ci/build/set-dev-version.js`), and the `upload_dev` job replaces the previous build in `updates/dev/<platform>-<arch>/` right after the builds, without waiting for the tests. The About dialog shows this version as *Build*.
 
 To receive these builds, quit MIRO Desktop and start it once with the dev update channel, then use *Help → Check for Update*:
 
