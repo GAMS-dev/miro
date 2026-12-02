@@ -119,7 +119,12 @@ defaultGroup <- "users"
 # list all supported standard renderers
 standardRenderers <- c(
   "datatable", "dtgraph", "graph", "valuebox", "miropivot",
-  "dashboard"
+  "dashboard", "dashboardcompare"
+)
+# functions of standard renderers that apps deployed with older MIRO versions stored in their miroconf
+standardRendererFunctions <- c(
+  "renderDashboard", "dashboardOutput",
+  "renderDashboardCompare", "dashboardCompareOutput"
 )
 # name of the folder where hcube jobs will be executed
 hcubeDirName <- "hcube_jobs"

@@ -376,6 +376,9 @@ if (is.null(errMsg)) {
       config$numericalTolerance <- 1e-6
     }
     suppressWarnings(rm(lang))
+    # use the standard renderers of this MIRO version instead
+    rm(list = intersect(customRendererNames, standardRendererFunctions))
+    customRendererNames <- setdiff(customRendererNames, standardRendererFunctions)
     for (customRendererName in customRendererNames) {
       assign(customRendererName, get(customRendererName), envir = .GlobalEnv)
     }
