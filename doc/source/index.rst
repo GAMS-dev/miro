@@ -17,7 +17,7 @@
    .. button-link:: download.html
       :color: primary
 
-      Get GAMS MIRO 2.14.0
+      Get GAMS MIRO 2.14.1
 
 Welcome!
 --------
